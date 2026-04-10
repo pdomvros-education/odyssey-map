@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Το Ταξίδι του Οδυσσέα - Διαδραστικός χάρτης</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      --navy: #004a87;
+      --red: #c0392b;
+      --green: #1f9d55;
+      --gold: #d7a117;
+      --sand: #f8f5ef;
+      --ink: #1f2937;
+      --muted: #607084;
+      --border: #d8e3ef;
+      --soft-blue: #eef6ff;
+      --shadow: 0 10px 28px rgba(0, 55, 110, 0.10);
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; color: var(--ink); background: linear-gradient(180deg, #f7fafc 0%, #edf4fb 100%); overflow: hidden; }
+    body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100vh; overflow: hidden; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 18px; background: rgba(255,255,255,0.97); border-bottom: 3px solid var(--navy); position: sticky; top: 0; z-index: 1100; }
+    header h1 { margin: 0; font-size: 1.22rem; color: var(--navy); line-height: 1.2; }
+    header p { margin: 3px 0 0; color: var(--muted); font-size: 0.82rem; }
+    .logo { max-height: 56px; width: auto; }
+    main { display: grid; grid-template-columns: minmax(270px, 320px) 1fr; gap: 10px; padding: 10px; min-height: 0; overflow: hidden; }
+    .panel, .map-shell { background: rgba(255,255,255,0.96); border: 1px solid rgba(0,74,135,0.12); border-radius: 22px; overflow: hidden; box-shadow: var(--shadow); min-height: 0; height: 100%; }
+    .panel { display: flex; flex-direction: column; }
+    body.panel-collapsed main { grid-template-columns: 1fr; }
+    body.panel-collapsed .panel { display: none; }
+    .panel-scroll { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; height: 100%; }
+    .hero-box { background: linear-gradient(135deg, #f9fcff 0%, #eef6ff 100%); border: 1px solid #d7e7fb; border-radius: var(--radius); padding: 12px; }
+    .hero-box h2 { margin: 0 0 6px; color: var(--navy); font-size: 0.94rem; }
+    .hero-box p { margin: 0; line-height: 1.38; font-size: 0.82rem; }
+    .mode-switch, .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mode-btn, .action-btn, .mini-btn { border: none; border-radius: 12px; padding: 9px 10px; min-height: 40px; font-size: 0.85rem; font-weight: 800; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; touch-action: manipulation; }
+    .mode-btn:hover, .action-btn:hover, .mini-btn:hover { transform: translateY(-1px); }
+    .mode-btn { background: #e8eef7; color: var(--navy); border: 1px solid #cedcf0; }
+    .mode-btn.active { background: var(--navy); color: white; box-shadow: 0 8px 18px rgba(0,74,135,0.18); }
+    .action-btn { background: #f3f7fb; color: var(--navy); border: 1px solid #d3e0ef; }
+    .action-btn.primary { background: linear-gradient(135deg, var(--navy), #0f65b2); color: white; border: none; }
+    .status-card { border-radius: var(--radius); padding: 12px; border: 1px solid var(--border); background: #fff; }
+    .status-card h3, .section-title { margin: 0 0 10px; color: var(--navy); font-size: 1rem; }
+    .progress-wrap { background: #e7eef7; border-radius: 999px; overflow: hidden; height: 14px; margin: 8px 0 10px; }
+    .progress-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #2ca25f, #7bdc89); transition: width 0.35s ease; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .stat { background: var(--sand); border: 1px solid #ece2cf; border-radius: 16px; padding: 12px 10px; text-align: center; }
+    .stat strong { display: block; color: var(--navy); font-size: 1.2rem; margin-bottom: 4px; }
+    .stat span { display: block; color: var(--muted); font-size: 0.84rem; }
+    .current-stop { display: grid; gap: 4px; border-radius: var(--radius); padding: 12px; background: linear-gradient(135deg, #fff8df, #ffefbd); border: 1px solid #f1d67a; }
+    .current-stop .small { font-size: 0.78rem; font-weight: 800; color: #8a6510; text-transform: uppercase; letter-spacing: 0.06em; }
+    .current-stop strong { font-size: 1.06rem; color: #5f4400; }
+    .current-stop span:last-child { font-size: 0.92rem; color: #6c5a2a; line-height: 1.45; }
+    .feedback { border-radius: var(--radius); padding: 10px 12px; font-size: 0.91rem; line-height: 1.45; border: 1px solid var(--border); background: #fff; }
+    .feedback.info { background: var(--soft-blue); border-color: #d4e6ff; }
+    .feedback.success { background: #e9f8ef; border-color: #bfe7cb; color: #155a33; }
+    .feedback.error { background: #fdeeee; border-color: #f3c0c0; color: #922b21; }
+    .detail-card { background: linear-gradient(180deg, #fdfefe 0%, #f6fafe 100%); border-radius: var(--radius); border: 1px solid #d7e4f4; padding: 12px; }
+    .detail-card h3 { margin: 0 0 4px; color: var(--navy); }
+    .detail-meta { margin: 0 0 10px; font-size: 0.88rem; color: var(--muted); }
+    .detail-grid { display: grid; gap: 10px; }
+    .detail-box { background: white; border: 1px solid #e2eaf4; border-radius: 14px; padding: 10px 11px; }
+    .detail-box strong { display: block; color: var(--navy); margin-bottom: 4px; font-size: 0.92rem; }
+    .detail-box p { margin: 0; color: var(--ink); line-height: 1.5; font-size: 0.94rem; }
+    .search-box input { width: 100%; border-radius: 14px; border: 1px solid #d5e2f1; padding: 10px 11px; font-size: 0.94rem; outline: none; }
+    .stops-list { display: grid; gap: 10px; margin-top: 10px; }
+    .stop-item { border: 1px solid #dce7f4; border-radius: 14px; padding: 10px 10px; background: white; cursor: pointer; transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease; touch-action: manipulation; }
+    .stop-item:hover { transform: translateY(-1px); border-color: #a9c7ea; box-shadow: 0 10px 18px rgba(0,74,135,0.10); }
+    .stop-item.active { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(0,74,135,0.08); background: #f7fbff; }
+    .stop-item.done { border-color: #9cd2ae; background: #f2fbf5; }
+    .stop-head { display: flex; gap: 10px; align-items: flex-start; }
+    .stop-dot { width: 18px; height: 18px; flex: 0 0 18px; border-radius: 999px; margin-top: 4px; background: linear-gradient(135deg, #0f65b2, #2a95d6); box-shadow: 0 4px 10px rgba(0,74,135,0.16); }
+    .stop-item.done .stop-dot { background: linear-gradient(135deg, #199d4b, #42c56c); }
+    .stop-title { font-weight: 800; color: var(--navy); line-height: 1.3; margin-bottom: 3px; }
+    .stop-meta { font-size: 0.84rem; color: var(--muted); line-height: 1.4; }
+    .map-shell { display: flex; flex-direction: column; position: relative; }
+    .map-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-bottom: 1px solid #e0e8f1; background: rgba(249,251,255,0.98); z-index: 500; }
+    .toolbar-left, .toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.76rem; color: var(--muted); }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-line { width: 26px; height: 0; border-top-width: 4px; border-top-style: solid; border-radius: 999px; }
+    .legend-line.green { border-color: var(--green); }
+    .legend-line.red { border-color: var(--red); }
+    .legend-line.gold { border-color: var(--gold); border-top-style: dashed; }
+    #map { flex: 1; min-height: 0; background: #dbeef8; }
+    .tile-warning { position: absolute; right: 14px; bottom: 14px; z-index: 500; max-width: 330px; background: rgba(146, 43, 33, 0.95); color: white; border-radius: 14px; padding: 10px 12px; box-shadow: 0 10px 20px rgba(0,0,0,0.18); font-size: 0.84rem; line-height: 1.45; display: none; }
+    .mini-btn { background: white; color: var(--navy); border: 1px solid #cadbf0; padding: 6px 9px; min-height: 30px; font-size: 0.76rem; border-radius: 10px; }
+    .mini-btn.primary-mini { background: linear-gradient(135deg, var(--navy), #0f65b2); color: white; border: none; }
+    .journey-icon-wrapper { background: transparent; border: none; overflow: visible; }
+    .journey-pin { width: 20px; height: 20px; border-radius: 999px; background: linear-gradient(135deg, #0f65b2, #2a95d6); border: 3px solid white; box-shadow: 0 5px 12px rgba(0,74,135,0.26); }
+    .journey-pin.current { background: linear-gradient(135deg, #f6d25f, #f7e18f); border-color: #fff9d6; box-shadow: 0 0 0 4px rgba(247, 210, 95, 0.24), 0 6px 14px rgba(0,74,135,0.22); }
+    .journey-pin.done { background: linear-gradient(135deg, #17994a, #48c96e); }
+    .journey-pin.selected { box-shadow: 0 0 0 5px rgba(0,74,135,0.16), 0 6px 14px rgba(0,74,135,0.28); }
+    .pin-shift-sirens { transform: translate(-10px, -8px); }
+    .pin-shift-aeolia { transform: translate(-12px, -10px); }
+    .pin-shift-cyclops { transform: translate(-12px, 6px); }
+    .pin-shift-scylla { transform: translate(12px, -2px); }
+    .pin-shift-thrinakia { transform: translate(10px, 10px); }
+    .pin-shift-ogygia { transform: translate(-6px, 8px); }
+    .pin-shift-ithaca { transform: translate(8px, 6px); }
+    .greek-point-label { background: rgba(255,255,255,0.94); border: 1px solid rgba(0,74,135,0.10); border-radius: 10px; color: var(--navy); font-weight: 700; font-size: 0.66rem; line-height: 1.05; padding: 2px 5px; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.05); white-space: nowrap; }
+    .hide-point-labels .greek-point-label { display: none; }
+    .region-name { display: none; }
+    .sea-name { display: none; }
+    .leaflet-container { font: inherit; }
+    .leaflet-popup-content-wrapper { border-radius: 16px; }
+    .popup-title { color: var(--navy); font-weight: 800; font-size: 1rem; margin-bottom: 6px; }
+    .popup-body { font-size: 0.92rem; line-height: 1.5; color: var(--ink); }
+    .map-info-card {
+      position: absolute;
+      top: 58px;
+      right: 12px;
+      z-index: 700;
+      width: min(340px, calc(100% - 24px));
+      max-height: calc(100% - 74px);
+      overflow: auto;
+      background: rgba(255,255,255,0.97);
+      border: 1px solid #d8e3ef;
+      border-radius: 18px;
+      box-shadow: 0 14px 28px rgba(0,55,110,0.18);
+      padding: 12px 14px;
+      display: none;
+    }
+    .map-info-card.open { display: block; }
+    .map-info-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+    .map-info-title { color: var(--navy); font-size: 1rem; font-weight: 800; line-height: 1.2; }
+    .map-info-meta { color: var(--muted); font-size: 0.84rem; margin-top: 2px; }
+    .map-info-close {
+      border: 1px solid #cadbf0;
+      background: white;
+      color: var(--navy);
+      border-radius: 10px;
+      min-width: 34px;
+      height: 34px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex: 0 0 auto;
+    }
+    .map-info-body { display: grid; gap: 8px; font-size: 0.9rem; line-height: 1.45; }
+    .map-info-body .mini-section { background: #f7fbff; border: 1px solid #dfebf7; border-radius: 12px; padding: 8px 10px; }
+    .map-info-body strong { color: var(--navy); }
+    .hint-bar { display: none; }
+    .modal { position: fixed; inset: 0; background: rgba(7,18,36,0.62); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 1400; }
+    .modal.open { display: flex; }
+    .modal-panel { width: min(1200px, 96vw); height: min(86vh, 820px); background: white; border-radius: 22px; overflow: hidden; box-shadow: 0 25px 50px rgba(0,0,0,0.28); display: grid; grid-template-rows: auto 1fr; }
+    .modal-head { display: flex; justify-content: space-between; gap: 14px; align-items: center; padding: 12px 16px; background: #f7fbff; border-bottom: 1px solid #dde7f5; }
+    .modal-head h3 { margin: 0; color: var(--navy); font-size: 1rem; }
+    .modal iframe { border: none; width: 100%; height: 100%; }
+    footer { background: var(--navy); color: white; text-align: center; padding: 10px 12px; font-size: 0.88rem; border-top: 3px solid #b22222; line-height: 1.45; }
+    @media (max-width: 1180px) {
+      main { grid-template-columns: 1fr; }
+      .panel { order: 2; }
+      .map-shell { order: 1; }
+      #map { min-height: 420px; }
+    }
+    @media (max-width: 720px) {
+      header { align-items: flex-start; }
+      header h1 { font-size: 1.05rem; }
+      header p { font-size: 0.82rem; }
+      .logo { max-height: 46px; }
+      main { padding: 10px; gap: 10px; }
+      .action-row, .stats, .mode-switch { grid-template-columns: 1fr; }
+      .map-toolbar { flex-direction: column; align-items: flex-start; }
+      #map { min-height: 380px; }
+      .tile-warning { left: 10px; right: 10px; bottom: 10px; max-width: none; }
+      .map-info-card { top: 86px; right: 10px; left: 10px; width: auto; max-height: calc(100% - 100px); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Το Ταξίδι του Οδυσσέα</h1>
+      <p>Παναγιώτης Δόμβρος, 2026</p>
+    </div>
+    <img src="logo_GR.png" alt="Λογότυπο" class="logo" onerror="this.style.display='none'">
+  </header>
+  <main>
+    <aside class="panel" id="sidePanel">
+      <div class="panel-scroll">
+        <section class="hero-box">
+          <h2>Οδηγίες χρήσης</h2>
+          <p>
+            Στη λειτουργία <strong>Πρόκληση</strong> οι μαθητές/τριες πατούν το επόμενο σωστό σημείο της πορείας. Η σωστή σύνδεση γίνεται <strong>πράσινη</strong> και η λάθος <strong>κόκκινη</strong>. Στο χάρτη εμφανίζονται > το όνομα κάθε σημείου φαίνεται με <strong>hover</strong>. Οι πληροφορίες ανοίγουν με το κουμπί <strong>«Πληροφορίες σημείου»</strong>.
+          </p>
+        </section>
+        <section>
+          <div class="mode-switch">
+            <button class="mode-btn active" id="challengeModeBtn">Πρόκληση</button>
+            <button class="mode-btn" id="exploreModeBtn">Εξερεύνηση</button>
+          </div>
+        </section>
+        <section class="status-card">
+          <h3>Πίνακας προόδου</h3>
+          <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+          <div class="stats">
+            <div class="stat"><strong id="correctCount">0</strong><span>Σωστά</span></div>
+            <div class="stat"><strong id="wrongCount">0</strong><span>Λάθη</span></div>
+            <div class="stat"><strong id="remainingCount">13</strong><span>Υπολείπονται</span></div>
+          </div>
+        </section>
+        <section class="current-stop">
+          <span class="small">Τρέχον σημείο</span>
+          <strong id="currentStopName">Τροία</strong>
+          <span id="currentStopHint">Βρες τον αμέσως επόμενο σταθμό του ταξιδιού.</span>
+        </section>
+        <section>
+          <div class="feedback info" id="feedbackBox">
+            Ξεκινάς από την Τροία. Πάτησε το επόμενο σωστό σημείο πάνω στον χάρτη ή από τη λίστα.
+          </div>
+        </section>
+        <section class="detail-card">
+          <h3 id="detailTitle">Τροία</h3>
+          <p class="detail-meta" id="detailMeta">Αφετηρία του νόστου</p>
+          <div class="detail-grid">
+            <div class="detail-box">
+              <strong>Τι συμβαίνει εδώ</strong>
+              <p id="detailSummary"></p>
+            </div>
+            <div class="detail-box">
+              <strong>Πρόσωπα</strong>
+              <p id="detailPersons"></p>
+            </div>
+            <div class="detail-box">
+              <strong>Κεντρική Ιδέα</strong>
+              <p id="detailLesson"></p>
+            </div>
+            <div class="detail-box">
+              <strong>Γιατί είναι σημαντικό</strong>
+              <p id="detailImportance"></p>
+            </div>
+            <div class="detail-box">
+              <p id="detailQuestion"></p>
+            </div>
+            <div class="detail-box">
+              <strong>Γεωγραφική συζήτηση</strong>
+              <p id="detailGeo"></p>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h3 class="section-title">Σταθμοί του ταξιδιού</h3>
+          <div class="search-box">
+            <input type="text" id="searchInput" placeholder="Αναζήτηση σταθμού, προσώπου ή επεισοδίου...">
+          </div>
+          <div class="stops-list" id="stopsList"></div>
+        </section>
+      </div>
+    </aside>
+    <section class="map-shell">
+      <div class="map-toolbar">
+        <div class="toolbar-left">
+          <button class="mini-btn primary-mini" id="resetBtn">Νέα προσπάθεια</button>
+          <button class="mini-btn" id="revealBtn">Προβολή διαδρομής</button>
+          <button class="mini-btn" id="openInfoBtn">Πληροφορίες σημείου</button>
+          <button class="mini-btn" id="openOriginalBtn">Αρχικός χάρτης</button>
+        </div>
+        <div class="toolbar-right">
+          <button class="mini-btn" id="togglePanelBtn">Απόκρυψη πίνακα</button>
+        </div>
+      </div>
+      <div id="map"></div>
+      <div class="map-info-card" id="mapInfoCard" aria-hidden="true">
+        <div class="map-info-head">
+          <div>
+            <div class="map-info-title" id="mapInfoTitle">Τροία</div>
+            <div class="map-info-meta" id="mapInfoMeta">Πληροφορίες πάνω στον χάρτη</div>
+          </div>
+          <button class="map-info-close" id="closeMapInfoBtn" aria-label="Κλείσιμο πληροφοριών">×</button>
+        </div>
+        <div class="map-info-body" id="mapInfoBody"></div>
+      </div>
+      <div class="tile-warning" id="tileWarning">
+        Το χαρτογραφικό υπόβαθρο δεν φορτώθηκε. Έλεγξε τη σύνδεση στο διαδίκτυο ή ανέβασε το αρχείο στο site σου.
+      </div>
+    </section>
+  </main>
+  <div class="modal" id="originalMapModal" aria-hidden="true">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h3>Αρχικός χάρτης Google My Maps</h3>
+        <button class="mini-btn" id="closeOriginalBtn">Κλείσιμο</button>
+      </div>
+      <iframe src="https://www.google.com/maps/d/embed?mid=1WKK_ki64ezaGi6jmm5Zoe3sutxJAWkQ&hl=el" allowfullscreen></iframe>
+    </div>
+  </div>
+  <footer>
+    <strong>Δημιουργία:</strong> Παναγιώτης Δόμβρος, Εκπαιδευτικός & Θεατρολόγος | Διευθυντής 1ου Γυμνασίου Πυλαίας
+  </footer>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const stops = [
+  {
+    "order": 1,
+    "name": "Τροία",
+    "description": "Η αφετηρία του ταξιδιού μετά την πτώση της Τροίας.",
+    "persons": "Οδυσσέας - Σύντροφοι",
+    "lesson": "Το τέλος του πολέμου και η αρχή της νόστου.",
+    "lat": 39.9575,
+    "lng": 26.2392,
+    "importance": "Ο πόλεμος έχει τελειώσει, αλλά ο νόστος μόλις αρχίζει. Η Τροία λειτουργεί ως το σημείο μηδέν της πορείας.",
+    "question": "Τι αλλάζει για έναν ήρωα όταν τελειώνει ο πόλεμος αλλά αρχίζει η επιστροφή;",
+    "note": "Η τοποθέτηση είναι συμβατική και δείχνει τη γνωστή περιοχή της αρχαίας Τροίας.",
+    "geoDiscussion": "Η Τροία ανήκει στον γνωστό αιγαιακό χώρο του έπους και λειτουργεί ως η σαφής αφετηρία του νόστου, όχι ως ένας από τους αμφισβητούμενους μακρινούς σταθμούς."
+  },
+  {
+    "order": 2,
+    "name": "Ίσμαρος (Κίκονες)",
+    "description": "Επιδρομή στην πόλη των Κικόνων όπου ο Οδυσσέας έχασε αρκετούς άνδρες.",
+    "persons": "Μάρωνας",
+    "lesson": "Η απληστία και οι συνέπειες της απερισκεψίας.",
+    "lat": 40.9,
+    "lng": 25.3333,
+    "importance": "Το πρώτο επεισόδιο δείχνει ότι η νίκη δεν σημαίνει σωφροσύνη. Η ύβρις φέρνει άμεσες απώλειες.",
+    "question": "Πώς συνδέεται η απειθαρχία των συντρόφων με τις πρώτες συμφορές του ταξιδιού;",
+    "note": "Ο χάρτης αποδίδει τον Ίσμαρο στη θρακική ακτή, κοντά στις παραδοσιακές ταυτίσεις.",
+    "geoDiscussion": "Ο Ίσμαρος τοποθετείται παραδοσιακά στη θρακική ακτή και, όπως και άλλοι κοντινοί σταθμοί του αιγαιακού χώρου, δεν ανήκει στα πιο αμφισβητούμενα γεωγραφικά σημεία."
+  },
+  {
+    "order": 3,
+    "name": "Χώρα των Λωτοφάγων",
+    "description": "Οι σύντροφοι τρώνε λωτούς και ξεχνούν τον σκοπό τους.",
+    "persons": "Λωτοφάγοι",
+    "lesson": "Η λήθη και ο πειρασμός της ευκολίας.",
+    "lat": 33.8075,
+    "lng": 10.8451,
+    "importance": "Ο λωτός συμβολίζει τη λήθη της πατρίδας και την εγκατάλειψη του στόχου.",
+    "question": "Γιατί η λήθη παρουσιάζεται ως τόσο μεγάλος κίνδυνος όσο και ένα τέρας;",
+    "note": "Η ακριβής θέση δεν είναι βέβαιη· εδώ χρησιμοποιείται μια συνηθισμένη σχολική χαρτογραφική προσέγγιση.",
+    "geoDiscussion": "Στην αρχαία παράδοση οι Λωτοφάγοι τοποθετούνταν συχνά στη Μικρή Σύρτη, δηλαδή στην περιοχή της σημερινής Τυνησίας."
+  },
+  {
+    "order": 4,
+    "name": "Νησί των Κυκλώπων",
+    "description": "Η παγίδευση στη σπηλιά του Πολύφημου και η απόδραση με το τέχνασμα του 'Ούτις'.",
+    "persons": "Πολύφημος",
+    "lesson": "Η δύναμη του μυαλού (Μήτις) απέναντι στην ωμή βία.",
+    "lat": 37.5625,
+    "lng": 15.0873,
+    "importance": "Το επεισόδιο αναδεικνύει τη μήτιν του Οδυσσέα αλλά και το κόστος της αλαζονείας του όταν αποκαλύπτει το όνομά του.",
+    "question": "Πού φαίνεται η ευφυΐα του Οδυσσέα και πού η αδυναμία του;",
+    "note": "Η Σικελία συνδέεται συχνά με το επεισόδιο του Πολύφημου στη μεταγενέστερη παράδοση.",
+    "geoDiscussion": "Για τους Κυκλώπες υπήρχε σχετική συμφωνία: πολλοί τους τοποθετούσαν στη βορειοανατολική Σικελία, γύρω από την Αίτνα."
+  },
+  {
+    "order": 5,
+    "name": "Αιολία",
+    "description": "Ο Αίολος χαρίζει στον Οδυσσέα τον ασκό με τους ανέμους.",
+    "persons": "Αίολος",
+    "lesson": "Η περιέργεια και η έλλειψη εμπιστοσύνης φέρνουν καταστροφή.",
+    "lat": 38.5114,
+    "lng": 14.9047,
+    "importance": "Ο ασκός των ανέμων δείχνει πώς η καχυποψία και η απειθαρχία ακυρώνουν έναν σχεδόν βέβαιο γυρισμό.",
+    "question": "Γιατί οι σύντροφοι ανοίγουν τον ασκό, παρότι πλησιάζουν στην Ιθάκη;",
+    "note": "Η Αιολία αποδίδεται εδώ στα Αιολικά νησιά, μια κλασική εκπαιδευτική ταύτιση.",
+    "geoDiscussion": "Το νησί του Αιόλου συνδεόταν συχνά με τις Λιπαρές νήσους, στο νότιο Τυρρηνικό πέλαγος."
+  },
+  {
+    "order": 6,
+    "name": "Τηλέπυλος (Λαιστρυγόνες)",
+    "description": "Γίγαντες καταστρέφουν 11 από τα 12 πλοία του Οδυσσέα.",
+    "persons": "Αντιφάτης",
+    "lesson": "Η απόλυτη απόγνωση και η απώλεια του στόλου.",
+    "lat": 41.2931,
+    "lng": 9.1872,
+    "importance": "Εδώ συντελείται η μεγαλύτερη υλική καταστροφή του στόλου. Το ταξίδι γίνεται πλέον πολύ πιο εύθραυστο.",
+    "question": "Πώς αλλάζει η ισορροπία δυνάμεων όταν ο Οδυσσέας χάνει σχεδόν όλα τα πλοία;",
+    "note": "Η θέση είναι ενδεικτική· οι Λαιστρυγόνες δεν έχουν ασφαλή γεωγραφική ταύτιση.",
+    "geoDiscussion": "Για τους Λαιστρυγόνες οι πηγές διαφωνούν έντονα: άλλοι τους έβαζαν στη Σικελία, άλλοι στον κόλπο της Γαέτας και άλλοι πολύ βορειότερα."
+  },
+  {
+    "order": 7,
+    "name": "Αιαία (Νησί της Κίρκης)",
+    "description": "Η μάγισσα Κίρκη μεταμορφώνει τους συντρόφους σε χοίρους.",
+    "persons": "Κίρκη - Ερμής",
+    "lesson": "Η υποταγή στα ζωώδη ένστικτα.",
+    "lat": 41.2333,
+    "lng": 13.0833,
+    "importance": "Η Κίρκη φέρνει το θέμα της μεταμόρφωσης, της επιθυμίας και της ανάγκης αυτοκυριαρχίας.",
+    "question": "Τι σημαίνει το ότι οι σύντροφοι μεταμορφώνονται σε χοίρους;",
+    "note": "Η θέση είναι συμβατική και υπηρετεί τη διδακτική οπτικοποίηση της διαδρομής.",
+    "geoDiscussion": "Για την Κίρκη δεν υπάρχει απόλυτη συμφωνία. Συχνά συνδέεται με το Τυρρηνικό πέλαγος και μεταγενέστερες παραδόσεις την έφεραν ακόμη και ανάμεσα στη Νεάπολη και τη Ρώμη."
+  },
+  {
+    "order": 8,
+    "name": "Άδης (Νεκυία)",
+    "description": "Ο Οδυσσέας κατεβαίνει στον Κάτω Κόσμο για να μάθει το μέλλον του.",
+    "persons": "Τειρεσίας, Αντίκλεια, Αχιλλέας",
+    "lesson": "Η γνώση του πεπρωμένου και η θνητότητα.",
+    "lat": 39.2415,
+    "lng": 20.5339,
+    "importance": "Η Νεκυία είναι ένα από τα πιο στοχαστικά επεισόδια: γνώση, θάνατος, μνήμη και όρια του ανθρώπου.",
+    "question": "Τι μαθαίνει ο Οδυσσέας από τον Τειρεσία και τους νεκρούς;",
+    "note": "Στον σχολικό χάρτη η κάθοδος στον Άδη αποδίδεται σε συμβατικό σημείο της βορειοδυτικής Ελλάδας.",
+    "geoDiscussion": "Οι σχετικές παραδόσεις για τον χώρο της Νεκυίας και των Κιμμερίων ποικίλλουν πολύ: άλλοι τους τοποθετούσαν στην Ιταλία, άλλοι στη Μαύρη Θάλασσα και άλλοι ακόμη βορειότερα."
+  },
+  {
+    "order": 9,
+    "name": "Νησί των Σειρήνων",
+    "description": "Το θανάσιμο τραγούδι που μαγεύει τους ναυτικούς.",
+    "persons": "Σειρήνες",
+    "lesson": "Η αντίσταση στην επικίνδυνη γοητεία.",
+    "lat": 40.5833,
+    "lng": 14.3667,
+    "importance": "Το επεισόδιο συνδυάζει επιθυμία και πειθαρχία: ο ήρωας θέλει να ακούσει, αλλά επιβιώνει μόνο μέσα σε όρια.",
+    "question": "Γιατί ο Οδυσσέας ζητά να ακούσει το τραγούδι αλλά δεμένος;",
+    "note": "Η θέση είναι ενδεικτική, με αναφορά στη θαλάσσια ζώνη νότια της Ιταλίας.",
+    "geoDiscussion": "Οι Σειρήνες συνδέονταν συχνά με το στενό της Μεσσήνης, ανάμεσα στη Σικελία και την Ιταλία."
+  },
+  {
+    "order": 10,
+    "name": "Σκύλλα και Χάρυβδη",
+    "description": "Το πέρασμα ανάμεσα στο εξακέφαλο τέρας και τη ρουφήχτρα.",
+    "persons": "Σκύλλα - Χάρυβδη",
+    "lesson": "Η ανάγκη επιλογής ανάμεσα σε δύο κακά.",
+    "lat": 38.2614,
+    "lng": 15.6311,
+    "importance": "Εδώ ο Οδυσσέας καλείται να επιλέξει όχι ανάμεσα στο καλό και στο κακό, αλλά ανάμεσα σε δύο κακά.",
+    "question": "Τι μας διδάσκει αυτό το επεισόδιο για τις αναγκαστικές επιλογές;",
+    "note": "Η τοποθέτηση στο στενό της Μεσσήνης ακολουθεί την πιο γνωστή παραδοσιακή αντιστοίχιση.",
+    "geoDiscussion": "Η πιο γνωστή παραδοσιακή ταύτιση τοποθετεί τη Σκύλλα και τη Χάρυβδη στο στενό της Μεσσήνης."
+  },
+  {
+    "order": 11,
+    "name": "Θρινακία (Νησί του Ήλιου)",
+    "description": "Οι σύντροφοι τρώνε τα ιερά βόδια του Ήλιου παρά τις προειδοποιήσεις.",
+    "persons": "Ήλιος - Λαμπέτη",
+    "lesson": "Η ασέβεια προς το θείο και η τιμωρία.",
+    "lat": 37.1,
+    "lng": 15.2,
+    "importance": "Η παραβίαση της θεϊκής εντολής οδηγεί στην τελική τιμωρία των συντρόφων.",
+    "question": "Γιατί η πείνα δεν αρκεί ως δικαιολογία στο έπος;",
+    "note": "Η Θρινακία συνδέεται συχνά με τη Σικελία ή γειτονικές θαλάσσιες περιοχές.",
+    "geoDiscussion": "Για τη Θρινακία υπήρχε σχετική συμφωνία: πολλοί την ταύτιζαν με τη Σικελία."
+  },
+  {
+    "order": 12,
+    "name": "Ωγυγία (Νησί της Καλυψούς)",
+    "description": "Ο Οδυσσέας μένει 7 χρόνια αιχμάλωτος της νύμφης Καλυψούς.",
+    "persons": "Καλυψώ - Ερμής",
+    "lesson": "Η νοσταλγία για την πατρίδα έναντι της αθανασίας.",
+    "lat": 36.0333,
+    "lng": 14.1833,
+    "importance": "Η Ωγυγία θέτει το μεγάλο δίλημμα: άνεση και αθανασία ή επιστροφή, φθορά και ανθρώπινη ζωή.",
+    "question": "Γιατί ο Οδυσσέας προτιμά την Ιθάκη από την αθανασία;",
+    "note": "Η ταύτιση με τη Μάλτα είναι μία από τις γνωστές νεότερες χαρτογραφικές επιλογές.",
+    "geoDiscussion": "Για την Ωγυγία οι παραδόσεις αποκλίνουν πολύ. Ο Πλούταρχος μάλιστα αναφέρει νησί πέντε ημερών δυτικά από τη Βρετανία, δείγμα του πόσο ανοιχτό έμεινε το ζήτημα."
+  },
+  {
+    "order": 13,
+    "name": "Σχερία (Νησί των Φαιάκων)",
+    "description": "Η Ναυσικά βρίσκει τον Οδυσσέα και οι Φαίακες τον βοηθούν να επιστρέψει.",
+    "persons": "Ναυσικά, Αλκίνοος, Αρήτη",
+    "lesson": "Η φιλοξενία και η ανθρώπινη αλληλεγγύη.",
+    "lat": 39.6243,
+    "lng": 19.9217,
+    "importance": "Οι Φαίακες προσωποποιούν την ιδανική φιλοξενία και γίνονται ο τελευταίος κρίκος πριν από τον νόστο.",
+    "question": "Πώς αλλάζει η τύχη του ήρωα όταν συναντά κοινωνία που σέβεται τον ξένο;",
+    "note": "Η Σχερία αποδίδεται συχνά στην Κέρκυρα στην εκπαιδευτική και λαϊκή παράδοση.",
+    "geoDiscussion": "Για τη Σχερία υπήρχε σχετική ομοφωνία στην αρχαία και νεότερη παράδοση: συχνά ταυτιζόταν με την Κέρκυρα."
+  },
+  {
+    "order": 14,
+    "name": "Ιθάκη",
+    "description": "Η επιστροφή στο σπίτι και η τελική αναμέτρηση με τους μνηστήρες.",
+    "persons": "Πηνελόπη, Τηλέμαχος, Εύμαιος",
+    "lesson": "Η δικαίωση του αγώνα και η αποκατάσταση της τάξης.",
+    "lat": 38.3667,
+    "lng": 20.7167,
+    "importance": "Η επιστροφή δεν είναι απλώς γεωγραφική· είναι αποκατάσταση ταυτότητας, οἴκου και δικαιοσύνης.",
+    "question": "Γιατί ο νόστος ολοκληρώνεται μόνο όταν αποκατασταθεί η τάξη στο παλάτι;",
+    "note": "Η θέση δείχνει τη σύγχρονη Ιθάκη ως συμβατικό τελικό σημείο του χάρτη.",
+    "geoDiscussion": "Η Ιθάκη ανήκει στον γνώριμο ιόνιο χώρο του έπους και αποτελεί τον σαφή τελικό προορισμό του νόστου."
+  }
+];
+    const regionLabels = [];
+    const bodyEl = document.body;
+    const feedbackBox = document.getElementById('feedbackBox');
+    const progressBar = document.getElementById('progressBar');
+    const correctCountEl = document.getElementById('correctCount');
+    const wrongCountEl = document.getElementById('wrongCount');
+    const remainingCountEl = document.getElementById('remainingCount');
+    const currentStopNameEl = document.getElementById('currentStopName');
+    const currentStopHintEl = document.getElementById('currentStopHint');
+    const stopsListEl = document.getElementById('stopsList');
+    const searchInputEl = document.getElementById('searchInput');
+    const tileWarningEl = document.getElementById('tileWarning');
+    const modalEl = document.getElementById('originalMapModal');
+    const togglePanelBtn = document.getElementById('togglePanelBtn');
+    const mapInfoCardEl = document.getElementById('mapInfoCard');
+    const mapInfoTitleEl = document.getElementById('mapInfoTitle');
+    const mapInfoMetaEl = document.getElementById('mapInfoMeta');
+    const mapInfoBodyEl = document.getElementById('mapInfoBody');
+    const closeMapInfoBtn = document.getElementById('closeMapInfoBtn');
+    const state = { mode: 'challenge', currentIndex: 0, correct: 0, wrong: 0, selectedIndex: 0, revealVisible: false, lines: [], wrongLine: null, revealLine: null, labelsVisible: true };
+    const detailEls = {
+      title: document.getElementById('detailTitle'),
+      meta: document.getElementById('detailMeta'),
+      summary: document.getElementById('detailSummary'),
+      persons: document.getElementById('detailPersons'),
+      lesson: document.getElementById('detailLesson'),
+      importance: document.getElementById('detailImportance'),
+      question: document.getElementById('detailQuestion'),
+      geo: document.getElementById('detailGeo')
+    };
+    const map = L.map('map', { zoomControl: false, doubleClickZoom: false, scrollWheelZoom: false, dragging: false, boxZoom: false, keyboard: false, touchZoom: false, tap: true, attributionControl: true });
+    const focusBounds = L.latLngBounds([[33.80, 9.22], [41.31, 26.25]]);
+    map.fitBounds(focusBounds, { paddingTopLeft: [2, 2], paddingBottomRight: [2, 2] });
+    map.whenReady(() => {
+      const lockedZoom = map.getZoom();
+      map.setMinZoom(lockedZoom);
+      map.setMaxZoom(lockedZoom);
+      map.setMaxBounds(focusBounds.pad(0.003));
+    });
+    const tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', attribution: '© OpenStreetMap contributors © CARTO' }).addTo(map);
+    let tileErrorCount = 0;
+    tileLayer.on('tileerror', () => { tileErrorCount += 1; if (tileErrorCount > 5) tileWarningEl.style.display = 'block'; });
+    function markerHtml(classes = [], pinClass = '') { return `<div class="journey-pin ${classes.join(' ')} ${pinClass}"></div>`; }
+    const markerPinClass = {
+      'Νησί των Σειρήνων': 'pin-shift-sirens',
+      'Αιολία': 'pin-shift-aeolia',
+      'Νησί των Κυκλώπων': 'pin-shift-cyclops',
+      'Σκύλλα και Χάρυβδη': 'pin-shift-scylla',
+      'Θρινακία (Νησί του Ήλιου)': 'pin-shift-thrinakia',
+      'Ωγυγία (Νησί της Καλυψούς)': 'pin-shift-ogygia',
+      'Ιθάκη': 'pin-shift-ithaca'
+    };
+
+    function openMapInfo(index) {
+      const stop = stops[index];
+      mapInfoTitleEl.textContent = stop.name;
+      mapInfoMetaEl.textContent = index === 0 ? 'Αφετηρία του νόστου' : (index === stops.length - 1 ? 'Ολοκλήρωση του νόστου' : 'Σταθμός του ταξιδιού');
+      mapInfoBodyEl.innerHTML = `
+        <div class="mini-section"><strong>Τι συμβαίνει εδώ:</strong> ${stop.description}</div>
+        <div class="mini-section"><strong>Πρόσωπα:</strong> ${stop.persons}</div>
+        <div class="mini-section"><strong>Κεντρική Ιδέα:</strong> ${stop.lesson}</div>
+        <div class="mini-section"><strong>Ερώτηση:</strong> ${stop.question}</div>
+      `;
+      mapInfoCardEl.classList.add('open');
+      mapInfoCardEl.setAttribute('aria-hidden', 'false');
+    }
+    const mapLabelText = {
+      'Ίσμαρος (Κίκονες)': 'Ίσμαρος',
+      'Χώρα των Λωτοφάγων': 'Λωτοφάγοι',
+      'Νησί των Κυκλώπων': 'Κύκλωπες',
+      'Τηλέπυλος (Λαιστρυγόνες)': 'Τηλέπυλος',
+      'Αιαία (Νησί της Κίρκης)': 'Αιαία',
+      'Άδης (Νεκυία)': 'Άδης',
+      'Νησί των Σειρήνων': 'Σειρήνες',
+      'Σκύλλα και Χάρυβδη': 'Σκύλλα-Χάρυβδη',
+      'Θρινακία (Νησί του Ήλιου)': 'Θρινακία',
+      'Ωγυγία (Νησί της Καλυψούς)': 'Ωγυγία',
+      'Σχερία (Νησί των Φαιάκων)': 'Σχερία'
+    };
+    const labelPlacement = {
+      'Τροία': { direction: 'bottom', offset: [0, 14] },
+      'Ίσμαρος (Κίκονες)': { direction: 'bottom', offset: [0, 14] },
+      'Χώρα των Λωτοφάγων': { direction: 'top', offset: [0, -14] },
+      'Νησί των Κυκλώπων': { direction: 'bottom', offset: [0, 14] },
+      'Αιολία': { direction: 'top', offset: [0, -14] },
+      'Τηλέπυλος (Λαιστρυγόνες)': { direction: 'bottom', offset: [-10, 14] },
+      'Αιαία (Νησί της Κίρκης)': { direction: 'bottom', offset: [12, 14] },
+      'Άδης (Νεκυία)': { direction: 'right', offset: [12, 0] },
+      'Νησί των Σειρήνων': { direction: 'top', offset: [0, -14] },
+      'Σκύλλα και Χάρυβδη': { direction: 'right', offset: [12, 0] },
+      'Θρινακία (Νησί του Ήλιου)': { direction: 'bottom', offset: [0, 14] },
+      'Ωγυγία (Νησί της Καλυψούς)': { direction: 'top', offset: [0, -14] },
+      'Σχερία (Νησί των Φαιάκων)': { direction: 'left', offset: [-12, 0] },
+      'Ιθάκη': { direction: 'bottom', offset: [0, 14] }
+    };
+    function closeMapInfo() {
+      mapInfoCardEl.classList.remove('open');
+      mapInfoCardEl.setAttribute('aria-hidden', 'true');
+    }
+    const markers = stops.map((stop, index) => {
+      const pinClass = markerPinClass[stop.name] || '';
+      const marker = L.marker([stop.lat, stop.lng], { icon: L.divIcon({ className: 'journey-icon-wrapper', html: markerHtml([], pinClass), iconSize: [20, 20], iconAnchor: [10, 10] }) }).addTo(map);
+      const placement = labelPlacement[stop.name] || { direction: 'bottom', offset: [0, 14] };
+      const labelText = mapLabelText[stop.name] || stop.name;
+      marker.bindTooltip(labelText, { permanent: false, sticky: false, direction: placement.direction, offset: placement.offset, className: 'greek-point-label', opacity: 0.98 });
+      marker.on('mouseover', () => marker.openTooltip());
+      marker.on('mouseout', () => marker.closeTooltip());
+      marker.on('click', () => handleStopSelection(index));
+      marker.on('dblclick', () => { state.selectedIndex = index; fillDetails(index); openMapInfo(index); setFeedback('info', `Άνοιξες τις πληροφορίες για το <strong>${stops[index].name}</strong>.`); updateProgress(); });
+      return marker;
+    });
+    function updateMarkerStyles() {
+      markers.forEach((marker, index) => {
+        const classes = [];
+        if (index < state.currentIndex) classes.push('done');
+        if (index === state.currentIndex) classes.push('current');
+        if (index === state.selectedIndex) classes.push('selected');
+        const pinClass = markerPinClass[stops[index].name] || '';
+        marker.setIcon(L.divIcon({ className: 'journey-icon-wrapper', html: markerHtml(classes, pinClass), iconSize: [20, 20], iconAnchor: [10, 10] }));
+      });
+    }
+    function setFeedback(type, text) { feedbackBox.className = `feedback ${type}`; feedbackBox.innerHTML = text; }
+    function fillDetails(index) {
+      const stop = stops[index];
+      const metaText = index === 0 ? 'Αφετηρία του νόστου' : (index === stops.length - 1 ? 'Ολοκλήρωση του νόστου' : 'Ενδιάμεσος σταθμός του ταξιδιού');
+      detailEls.title.textContent = stop.name;
+      detailEls.meta.textContent = metaText;
+      detailEls.summary.textContent = stop.description;
+      detailEls.persons.textContent = stop.persons;
+      detailEls.lesson.textContent = stop.lesson;
+      detailEls.importance.textContent = stop.importance;
+      detailEls.question.innerHTML = `<strong>Ερώτηση:</strong> ${stop.question}`;
+      detailEls.geo.textContent = stop.geoDiscussion || 'Δεν έχει προστεθεί πρόσθετο γεωγραφικό σχόλιο για αυτό το σημείο.';
+    }
+    function drawCorrectLine(fromIndex, toIndex) { const line = L.polyline([[stops[fromIndex].lat, stops[fromIndex].lng], [stops[toIndex].lat, stops[toIndex].lng]], { color: '#1f9d55', weight: 5, opacity: 0.95 }).addTo(map); state.lines.push(line); }
+    function drawWrongLine(fromIndex, toIndex) {
+      if (state.wrongLine) map.removeLayer(state.wrongLine);
+      state.wrongLine = L.polyline([[stops[fromIndex].lat, stops[fromIndex].lng], [stops[toIndex].lat, stops[toIndex].lng]], { color: '#c0392b', weight: 5, opacity: 0.9, dashArray: '10, 8' }).addTo(map);
+      setTimeout(() => { if (state.wrongLine) { map.removeLayer(state.wrongLine); state.wrongLine = null; } }, 1400);
+    }
+    function toggleRevealRoute() {
+      if (state.revealVisible) {
+        if (state.revealLine) map.removeLayer(state.revealLine);
+        state.revealLine = null; state.revealVisible = false; setFeedback('info', 'Η βοηθητική πλήρης διαδρομή έκλεισε.');
+      } else {
+        state.revealLine = L.polyline(stops.map(s => [s.lat, s.lng]), { color: '#d7a117', weight: 4, opacity: 0.92, dashArray: '10, 8' }).addTo(map);
+        state.revealVisible = true; setFeedback('info', 'Εμφανίστηκε η πλήρης διαδρομή ως βοήθημα.');
+      }
+    }
+    function updateProgress() {
+      const totalSegments = stops.length - 1;
+      const done = Math.max(0, state.currentIndex);
+      progressBar.style.width = Math.max(0, Math.min(100, (done / totalSegments) * 100)) + '%';
+      correctCountEl.textContent = state.correct;
+      wrongCountEl.textContent = state.wrong;
+      remainingCountEl.textContent = Math.max(0, totalSegments - state.correct);
+      const currentStop = stops[state.currentIndex];
+      currentStopNameEl.textContent = currentStop.name;
+      currentStopHintEl.textContent = state.mode === 'explore' ? 'Στην εξερεύνηση μπορείς να ανοίγεις ελεύθερα όλους τους σταθμούς.' : (state.currentIndex === stops.length - 1 ? 'Ο νόστος ολοκληρώθηκε. Μπορείς να κάνεις νέα προσπάθεια.' : `Βρες τον αμέσως επόμενο σταθμό μετά από «${currentStop.name}».`);
+      updateMarkerStyles();
+      renderStopsList(searchInputEl.value.trim().toLowerCase());
+    }
+    function openInfoForSelected() { openMapInfo(state.selectedIndex); setFeedback('info', `Άνοιξες τις πληροφορίες για το <strong>${stops[state.selectedIndex].name}</strong>.`); }
+    function handleStopSelection(index) {
+      state.selectedIndex = index; fillDetails(index);
+      if (state.mode === 'explore') { setFeedback('info', `Εξερεύνηση: επέλεξες τον σταθμό <strong>${stops[index].name}</strong>. Για popup στον χάρτη χρησιμοποίησε διπλό κλικ ή το κουμπί «Πληροφορίες σημείου».`); updateProgress(); return; }
+      if (index <= state.currentIndex) { setFeedback('info', `Ο σταθμός <strong>${stops[index].name}</strong> έχει ήδη χρησιμοποιηθεί ή είναι το τρέχον σημείο.`); updateProgress(); return; }
+      if (index === state.currentIndex + 1) {
+        drawCorrectLine(state.currentIndex, index); state.currentIndex = index; state.correct += 1;
+        if (state.currentIndex === stops.length - 1) setFeedback('success', `Μπράβο! Ένωσες σωστά και τον τελευταίο σταθμό: <strong>${stops[index].name}</strong>. Ο νόστος ολοκληρώθηκε.`);
+        else setFeedback('success', `Σωστά! Η σύνδεση προς <strong>${stops[index].name}</strong> είναι σωστή.`);
+      } else { drawWrongLine(state.currentIndex, index); state.wrong += 1; setFeedback('error', `Λάθος σειρά. Το επόμενο σωστό σημείο δεν είναι το <strong>${stops[index].name}</strong>.`); }
+      updateProgress();
+    }
+    function resetChallenge() {
+      state.currentIndex = 0; state.correct = 0; state.wrong = 0; state.selectedIndex = 0;
+      state.lines.forEach(line => map.removeLayer(line)); state.lines = [];
+      if (state.wrongLine) { map.removeLayer(state.wrongLine); state.wrongLine = null; }
+      if (state.revealLine) { map.removeLayer(state.revealLine); state.revealLine = null; }
+      state.revealVisible = false; fillDetails(0); closeMapInfo(); setFeedback('info', 'Νέα προσπάθεια. Ξεκινάς πάλι από την Τροία.'); updateProgress();
+    }
+    function setMode(mode) {
+      state.mode = mode;
+      document.getElementById('challengeModeBtn').classList.toggle('active', mode === 'challenge');
+      document.getElementById('exploreModeBtn').classList.toggle('active', mode === 'explore');
+      if (mode === 'explore') setFeedback('info', 'Λειτουργία Εξερεύνηση: μπορείς να πατάς ελεύθερα όλους τους σταθμούς.');
+      else setFeedback('info', 'Λειτουργία Πρόκληση: βρες τον αμέσως επόμενο σωστό σταθμό.');
+      updateProgress();
+    }
+    function renderStopsList(filterText = '') {
+      stopsListEl.innerHTML = '';
+      const normalized = filterText.trim().toLowerCase();
+      stops.forEach((stop, index) => {
+        const haystack = `${stop.name} ${stop.persons} ${stop.description} ${stop.lesson}`.toLowerCase();
+        if (normalized && !haystack.includes(normalized)) return;
+        const item = document.createElement('div');
+        item.className = 'stop-item';
+        if (index === state.selectedIndex) item.classList.add('active');
+        if (index <= state.currentIndex && state.mode === 'challenge') item.classList.add('done');
+        item.innerHTML = `<div class="stop-head"><div class="stop-dot"></div><div><div class="stop-title">${stop.name}</div><div class="stop-meta">${stop.persons} · ${stop.lesson}</div></div></div>`;
+        item.addEventListener('click', () => handleStopSelection(index));
+        stopsListEl.appendChild(item);
+      });
+    }
+    document.getElementById('challengeModeBtn').addEventListener('click', () => setMode('challenge'));
+    document.getElementById('exploreModeBtn').addEventListener('click', () => setMode('explore'));
+    document.getElementById('resetBtn').addEventListener('click', resetChallenge);
+    document.getElementById('revealBtn').addEventListener('click', toggleRevealRoute);
+    document.getElementById('openInfoBtn').addEventListener('click', openInfoForSelected);
+    document.getElementById('openOriginalBtn').addEventListener('click', () => {
+      const originalMapUrl = 'https://www.google.com/maps/d/viewer?mid=1WKK_ki64ezaGi6jmm5Zoe3sutxJAWkQ&hl=el';
+      const opened = window.open(originalMapUrl, '_blank', 'noopener');
+      if (!opened) window.location.href = originalMapUrl;
+    });
+    document.getElementById('closeOriginalBtn').addEventListener('click', () => { modalEl.classList.remove('open'); modalEl.setAttribute('aria-hidden', 'true'); });
+    modalEl.addEventListener('click', (event) => { if (event.target === modalEl) { modalEl.classList.remove('open'); modalEl.setAttribute('aria-hidden', 'true'); } });
+    closeMapInfoBtn.addEventListener('click', closeMapInfo);
+    searchInputEl.addEventListener('input', (event) => renderStopsList(event.target.value.toLowerCase()));
+    togglePanelBtn.addEventListener('click', () => {
+      bodyEl.classList.toggle('panel-collapsed');
+      togglePanelBtn.textContent = bodyEl.classList.contains('panel-collapsed') ? 'Εμφάνιση πίνακα' : 'Απόκρυψη πίνακα';
+      setTimeout(() => map.invalidateSize(false), 160);
+    });
+    mapInfoCardEl.addEventListener('dblclick', (event) => event.stopPropagation());
+    mapInfoCardEl.addEventListener('click', (event) => event.stopPropagation());
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && modalEl.classList.contains('open')) { modalEl.classList.remove('open'); modalEl.setAttribute('aria-hidden', 'true'); }
+      if (event.key === 'Escape' && mapInfoCardEl.classList.contains('open')) closeMapInfo();
+    });
+    fillDetails(0); renderStopsList(''); updateProgress(); setTimeout(() => map.invalidateSize(false), 120);
+  </script>
+</body>
+</html>
